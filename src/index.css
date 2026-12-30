@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #110f0d;
+  --bg-sidebar: #161310;
+  --bg-surface: #1c1814;
+  --bg-surface-elevated: #241f1a;
+  --bg-surface-hover: #2a241e;
+  --bg-input: #15120f;
+  --border-subtle: rgba(216, 179, 124, 0.12);
+  --border-strong: rgba(216, 179, 124, 0.24);
+  --border-hairline: rgba(255, 244, 228, 0.06);
+  --text-primary: #f2ece2;
+  --text-secondary: #b1a798;
+  --text-muted: #7f7669;
+  --accent: #d4a359;
+  --accent-hover: #e2b874;
+  --accent-soft: rgba(212, 163, 89, 0.14);
+  --accent-ink: #17120b;
+  --sage: #7ea38c;
+  --sage-soft: rgba(126, 163, 140, 0.14);
+  --rose: #c77c72;
+  --rose-soft: rgba(199, 124, 114, 0.14);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.26);
+  --glow-accent: radial-gradient(600px circle at 20% 0%, rgba(212, 163, 89, 0.08), transparent 60%);
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f5efe4;
+  --bg-sidebar: #ede5d6;
+  --bg-surface: #fbf7ef;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-hover: #f2eadc;
+  --bg-input: #f2eadb;
+  --border-subtle: rgba(84, 58, 28, 0.12);
+  --border-strong: rgba(84, 58, 28, 0.24);
+  --border-hairline: rgba(84, 58, 28, 0.08);
+  --text-primary: #211a13;
+  --text-secondary: #5e5244;
+  --text-muted: #8a7c6b;
+  --accent: #9f6d24;
+  --accent-hover: #875b1b;
+  --accent-soft: rgba(159, 109, 36, 0.12);
+  --accent-ink: #fbf7ef;
+  --sage: #3f6f52;
+  --sage-soft: rgba(63, 111, 82, 0.12);
+  --rose: #a2493f;
+  --rose-soft: rgba(162, 73, 63, 0.12);
+  --shadow-lg: 0 24px 60px rgba(45, 31, 14, 0.16);
+  --shadow-md: 0 12px 28px rgba(45, 31, 14, 0.1);
+  --shadow-sm: 0 4px 12px rgba(45, 31, 14, 0.07);
+  --glow-accent: radial-gradient(600px circle at 20% 0%, rgba(159, 109, 36, 0.09), transparent 60%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+}
+
+/* Refined custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(160, 140, 115, 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 163, 89, 0.4);
+}
+
+/* Custom range slider */
+input[type="range"].folio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].folio-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+input[type="range"].folio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  margin-top: -4px;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].folio-range:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+input[type="range"].folio-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Equalizer bars animation for currently playing track */
+@keyframes folioEq1 {
+  0%, 100% { height: 28%; }
+  50% { height: 95%; }
+}
+@keyframes folioEq2 {
+  0%, 100% { height: 80%; }
+  45% { height: 22%; }
+}
+@keyframes folioEq3 {
+  0%, 100% { height: 42%; }
+  55% { height: 100%; }
+}
+
+.eq-bar-1 { animation: folioEq1 0.9s ease-in-out infinite; }
+.eq-bar-2 { animation: folioEq2 0.72s ease-in-out infinite; }
+.eq-bar-3 { animation: folioEq3 1.05s ease-in-out infinite; }
+
+/* Subtle modal entrance */
+@keyframes folioFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes folioRiseIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-fade-in { animation: folioFadeIn 0.18s ease-out both; }
+.animate-rise-in { animation: folioRiseIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Subtle book spine sheen */
+.book-cover-sheen {
+  background-image:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0%, rgba(0, 0, 0, 0.22) 5%, rgba(255, 255, 255, 0.04) 10%, transparent 18%),
+    linear-gradient(160deg, rgba(255, 245, 220, 0.08) 0%, transparent 50%, rgba(0, 0, 0, 0.32) 100%);
+}
