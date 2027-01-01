@@ -1,0 +1,32 @@
+{
+  "name": "Lumos Audio — Harry Potter Reading Soundtracks",
+  "short_name": "Lumos Audio",
+  "description": "Chapter-by-chapter official soundtrack companion for all seven Harry Potter books.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#110f0d",
+  "theme_color": "#110f0d",
+  "categories": ["books", "music", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

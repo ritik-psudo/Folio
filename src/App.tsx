@@ -13,6 +13,7 @@ import {
   ChevronRight,
   StickyNote,
   Sparkles,
+  Download,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -75,6 +76,12 @@ export default function App() {
   const [resolvingTrackId, setResolvingTrackId] = useState<string | null>(null);
   const resolvedAttemptedRef = useRef<Set<string>>(new Set());
 
+  // PWA install prompt (Chrome / Edge / Android Chrome)
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  } | null>(null);
+
   // Persist to localStorage
   useEffect(() => {
     saveState(state);
@@ -91,6 +98,28 @@ export default function App() {
       setToast((curr) => (curr === message ? null : curr));
     }, 2600);
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+        }
+      );
+    };
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+      showToast('Lumos Audio installed!');
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, [showToast]);
 
   const activeBook = useMemo(
     () => state.books.find((b) => b.id === state.activeBookId) ?? state.books[0] ?? null,
@@ -972,6 +1001,24 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
+          {installPrompt && (
+            <button
+              onClick={async () => {
+                await installPrompt.prompt();
+                const choice = await installPrompt.userChoice;
+                if (choice.outcome === 'accepted') {
+                  setInstallPrompt(null);
+                }
+              }}
+              title="Install Lumos Audio as an app"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] shadow-sm transition hover:bg-[var(--accent-hover)] cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Install App</span>
+              <span className="sm:hidden">Install</span>
+            </button>
+          )}
+
           <button
             onClick={() =>
               updateSettings({ theme: state.settings.theme === 'dark' ? 'light' : 'dark' })
