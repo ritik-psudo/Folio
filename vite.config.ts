@@ -116,7 +116,7 @@ function attachFolioApiMiddleware(
     }
   });
 
-  // 2. Zero-API-key playlist importer via yt-search
+  // 2. Zero-API-key playlist importer (supports YouTube's newer lockupViewModel & legacy playlistVideoRenderer)
   middlewares.use('/api/playlist-import', async (req, res, next) => {
     if (req.method !== 'GET') {
       next();
@@ -134,26 +134,79 @@ function attachFolioApiMiddleware(
         return;
       }
 
-      const ytSearch = await getYtSearchFn();
-      const playlist = await ytSearch({ listId });
-      const videos = Array.isArray(playlist?.videos) ? playlist.videos : [];
+      const pageRes = await fetch(`https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      const html = await pageRes.text();
+      const match = html.match(/var ytInitialData = (\{.+?\});<\/script>/s);
 
-      const tracks = videos
-        .filter((v) => Boolean(v.videoId))
-        .slice(0, 40)
-        .map((v) => ({
-          videoId: v.videoId as string,
-          title: v.title ?? 'Untitled Track',
-          artist: v.author?.name ?? 'Audio Track',
-          duration: v.duration?.timestamp ?? undefined,
-        }));
+      const tracks: Array<{ videoId: string; title: string; artist: string; duration?: string }> = [];
+      let playlistTitle = 'Imported Playlist';
+
+      if (match) {
+        const data = JSON.parse(match[1]);
+        playlistTitle = data?.metadata?.playlistMetadataRenderer?.title || playlistTitle;
+        const seen = new Set<string>();
+        const walk = (node: any) => {
+          if (!node || typeof node !== 'object') return;
+          if (
+            node.lockupViewModel?.contentId &&
+            node.lockupViewModel?.metadata?.lockupMetadataViewModel?.title?.content
+          ) {
+            const id = String(node.lockupViewModel.contentId);
+            const title = String(node.lockupViewModel.metadata.lockupMetadataViewModel.title.content);
+            if (/^[a-zA-Z0-9_-]{11}$/.test(id) && !seen.has(id)) {
+              seen.add(id);
+              tracks.push({ videoId: id, title, artist: playlistTitle });
+            }
+            return;
+          }
+          if (node.playlistVideoRenderer?.videoId) {
+            const vr = node.playlistVideoRenderer;
+            const id = String(vr.videoId);
+            const title =
+              vr.title?.runs?.map((r: any) => r.text).join('') ?? vr.title?.simpleText ?? 'Untitled Track';
+            const artist =
+              vr.shortBylineText?.runs?.map((r: any) => r.text).join('') ?? playlistTitle;
+            const duration = vr.lengthText?.simpleText;
+            if (!seen.has(id)) {
+              seen.add(id);
+              tracks.push({ videoId: id, title, artist, duration });
+            }
+            return;
+          }
+          if (Array.isArray(node)) node.forEach(walk);
+          else Object.values(node).forEach(walk);
+        };
+        walk(data);
+      }
+
+      // Fallback to yt-search if HTML parsing returned empty
+      if (tracks.length === 0) {
+        const ytSearch = await getYtSearchFn();
+        const playlist = await ytSearch({ listId });
+        playlistTitle = playlist?.title ?? playlistTitle;
+        for (const v of playlist?.videos ?? []) {
+          if (v.videoId) {
+            tracks.push({
+              videoId: v.videoId,
+              title: v.title ?? 'Untitled Track',
+              artist: v.author?.name ?? 'Audio Track',
+              duration: v.duration?.timestamp ?? undefined,
+            });
+          }
+        }
+      }
 
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
       res.end(
         JSON.stringify({
-          playlistTitle: playlist?.title ?? 'Imported Playlist',
-          tracks,
+          playlistTitle,
+          tracks: tracks.slice(0, 60),
         })
       );
     } catch (err) {
@@ -377,6 +430,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       open: false,
+      allowedHosts: true,
     },
   };
 });

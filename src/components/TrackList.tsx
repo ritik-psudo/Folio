@@ -88,14 +88,14 @@ export function TrackList({
 
             {/* Details */}
             <div className="flex-1 min-w-0">
-              <div className="flex items-start justify-between gap-2 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex-1 min-w-0">
                   <button
                     onClick={() => onSelectTrack(track.id, true)}
                     className="block w-full min-w-0 text-left cursor-pointer"
                   >
                     <h4
-                      className={`truncate font-serif-editorial text-[17px] font-medium leading-snug ${
+                      className={`truncate font-serif-editorial text-[16px] sm:text-[17px] font-medium leading-snug ${
                         isActive ? 'text-[var(--accent)]' : 'text-[var(--text-primary)]'
                       }`}
                     >
@@ -103,7 +103,7 @@ export function TrackList({
                     </h4>
                   </button>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
-                    <span>{track.artist}</span>
+                    <span className="truncate max-w-full">{track.artist}</span>
                     {!hasVideo && (
                       <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent)]">
                         Needs URL
@@ -123,12 +123,12 @@ export function TrackList({
                   </div>
                 </div>
 
-                {/* Actions */}
-                <div className="flex items-center gap-0.5 shrink-0">
+                {/* Actions (bigger touch targets on mobile) */}
+                <div className="flex items-center gap-1 sm:gap-0.5 shrink-0 -ml-1.5 sm:ml-0">
                   <button
                     onClick={() => onToggleFavorite(track.id)}
                     title={track.isFavorite ? 'Remove favorite' : 'Favorite this fit'}
-                    className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
+                    className={`flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg transition cursor-pointer ${
                       track.isFavorite
                         ? 'text-[var(--accent)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
@@ -155,14 +155,14 @@ export function TrackList({
                   <button
                     onClick={() => onEditTrack(track)}
                     title="Edit track details"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                    className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => onDeleteTrack(track.id)}
                     title="Remove track"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--rose-soft)] hover:text-[var(--rose)] cursor-pointer"
+                    className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--rose-soft)] hover:text-[var(--rose)] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

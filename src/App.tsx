@@ -55,7 +55,6 @@ type ModalState =
 
 export default function App() {
   const [state, setState] = useState<FolioState>(() => loadState());
-  const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modal, setModal] = useState<ModalState>({ type: 'none' });
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('chapter');
@@ -926,30 +925,47 @@ export default function App() {
 
   return (
     <div
-      className="flex h-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+      className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]"
       style={{ backgroundImage: 'var(--glow-accent)' }}
     >
       {/* Top Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/85 px-4 backdrop-blur-md">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/85 px-3 sm:px-4 backdrop-blur-md">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => setMobileMenuOpen(true)}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] lg:hidden cursor-pointer"
-            aria-label="Open bookshelf"
+            aria-label="Open Seven Volumes"
           >
             <Menu className="h-4 w-4" />
           </button>
 
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] border border-[var(--border-strong)] text-[var(--accent)]">
-              <BookOpen className="h-4 w-4" />
+            {/* Subtle Deathly Hallows minimalist brand mark */}
+            <div
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] border border-[var(--border-strong)] text-[var(--accent)]"
+              title="Together, they make one master of soundtracks"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4.5 w-4.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3.5L21 19.5H3L12 3.5Z" />
+                <circle cx="12" cy="14" r="4.6" />
+                <line x1="12" y1="3.5" x2="12" y2="19.5" />
+              </svg>
             </div>
             <div className="flex items-baseline gap-2 min-w-0">
               <span className="font-serif-editorial text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-                Folio
+                Lumos Audio
               </span>
               <span className="hidden sm:inline text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-                Chapter Soundtracks
+                Wizarding Reading Soundtracks
               </span>
             </div>
           </div>
@@ -957,18 +973,14 @@ export default function App() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setModal({ type: 'book' })}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5 text-[var(--accent)]" />
-            Add Book
-          </button>
-
-          <button
             onClick={() =>
               updateSettings({ theme: state.settings.theme === 'dark' ? 'light' : 'dark' })
             }
-            title={state.settings.theme === 'dark' ? 'Switch to sunlit theme' : 'Switch to candlelight theme'}
+            title={
+              state.settings.theme === 'dark'
+                ? 'Lumos — Switch to sunlit parchment'
+                : 'Nox — Switch to Hogwarts candlelight'
+            }
             className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {state.settings.theme === 'dark' ? (
@@ -980,7 +992,7 @@ export default function App() {
 
           <button
             onClick={() => setModal({ type: 'settings' })}
-            title="Settings & backup"
+            title="Settings & Owl Post backup"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <Settings className="h-4 w-4" />
@@ -996,13 +1008,9 @@ export default function App() {
             books={state.books}
             activeBook={activeBook}
             activeChapterId={activeChapter?.id ?? null}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
             onSelectBook={selectBook}
             onSelectChapter={selectChapter}
-            onAddBook={() => setModal({ type: 'book' })}
             onEditBook={(book) => setModal({ type: 'book', existing: book })}
-            onAddChapter={() => setModal({ type: 'chapter' })}
           />
         </div>
 
@@ -1017,21 +1025,11 @@ export default function App() {
                 books={state.books}
                 activeBook={activeBook}
                 activeChapterId={activeChapter?.id ?? null}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
                 onSelectBook={selectBook}
                 onSelectChapter={selectChapter}
-                onAddBook={() => {
-                  setMobileMenuOpen(false);
-                  setModal({ type: 'book' });
-                }}
                 onEditBook={(book) => {
                   setMobileMenuOpen(false);
                   setModal({ type: 'book', existing: book });
-                }}
-                onAddChapter={() => {
-                  setMobileMenuOpen(false);
-                  setModal({ type: 'chapter' });
                 }}
                 onCloseMobile={() => setMobileMenuOpen(false)}
               />
@@ -1040,7 +1038,7 @@ export default function App() {
         )}
 
         {/* Center Reading Stage */}
-        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-7 lg:px-10">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden px-3.5 py-4 sm:px-6 sm:py-6 lg:px-10 safe-pb">
           {!activeBook ? (
             <div className="mx-auto flex max-w-md flex-col items-center justify-center py-24 text-center">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -1078,11 +1076,29 @@ export default function App() {
           ) : (
             <div className="mx-auto max-w-[1160px] space-y-6 pb-12">
               {/* Chapter Editorial Header */}
-              <section className="flex flex-col sm:flex-row sm:items-start gap-5 border-b border-[var(--border-hairline)] pb-6">
-                <BookCover book={activeBook} size="lg" className="hidden sm:flex" />
+              <section className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5 border-b border-[var(--border-hairline)] pb-5 sm:pb-6">
+                <div className="flex items-start gap-3.5 sm:block">
+                  <BookCover book={activeBook} size="md" className="sm:hidden shrink-0" />
+                  <BookCover book={activeBook} size="lg" className="hidden sm:flex" />
+                  <div className="sm:hidden min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                      <span className="font-medium text-[var(--accent)] leading-snug">
+                        {activeBook.title}
+                      </span>
+                      <span className="opacity-40">·</span>
+                      <span className="font-mono-tech text-[10px]">
+                        Ch. {String(activeChapter.number).padStart(2, '0')}
+                        {activeBook.id === 'hp-1' && activeChapter.number === 6 ? ' · 9¾' : ''}
+                      </span>
+                    </div>
+                    <h1 className="mt-1 font-serif-editorial text-2xl font-medium tracking-tight text-[var(--text-primary)] leading-tight">
+                      {activeChapter.title}
+                    </h1>
+                  </div>
+                </div>
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                  <div className="hidden sm:flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
                     <span className="font-medium text-[var(--accent)]">{activeBook.title}</span>
                     <span className="opacity-40">·</span>
                     <span>{activeBook.author}</span>
@@ -1094,9 +1110,14 @@ export default function App() {
                     )}
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <div className="hidden sm:flex mt-2 flex-wrap items-baseline gap-x-3 gap-y-1">
                     <span className="font-mono-tech text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
                       Chapter {String(activeChapter.number).padStart(2, '0')}
+                      {activeBook.id === 'hp-1' && activeChapter.number === 6 && (
+                        <span className="ml-2 text-[var(--accent)]" title="Platform Nine and Three-Quarters">
+                          · 9¾
+                        </span>
+                      )}
                     </span>
                     <h1 className="font-serif-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--text-primary)] leading-tight">
                       {activeChapter.title}
@@ -1104,7 +1125,7 @@ export default function App() {
                   </div>
 
                   {activeChapter.summary && (
-                    <p className="mt-2.5 max-w-2xl font-serif-editorial italic text-[17px] leading-relaxed text-[var(--text-secondary)]">
+                    <p className="mt-0 sm:mt-2.5 max-w-2xl font-serif-editorial italic text-[15px] sm:text-[17px] leading-relaxed text-[var(--text-secondary)]">
                       &ldquo;{activeChapter.summary}&rdquo;
                     </p>
                   )}
@@ -1126,21 +1147,11 @@ export default function App() {
                   {/* Header Actions */}
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <button
-                      onClick={() => setModal({ type: 'track' })}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] shadow-sm transition hover:bg-[var(--accent-hover)] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Song
-                    </button>
-
-                    <button
                       onClick={cycleChapterStatus}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold shadow-sm transition cursor-pointer ${
                         activeChapter.status === 'finished'
-                          ? 'border-[var(--sage)]/40 bg-[var(--sage-soft)] text-[var(--sage)]'
-                          : activeChapter.status === 'reading'
-                            ? 'border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          ? 'border-[var(--sage)]/45 bg-[var(--sage-soft)] text-[var(--sage)]'
+                          : 'border-transparent bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]'
                       }`}
                     >
                       {activeChapter.status === 'finished' ? (
@@ -1155,6 +1166,14 @@ export default function App() {
                         : activeChapter.status === 'reading'
                           ? 'Reading'
                           : 'Mark Reading'}
+                    </button>
+
+                    <button
+                      onClick={() => setModal({ type: 'track' })}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Song
                     </button>
 
                     <button
@@ -1266,17 +1285,17 @@ export default function App() {
 
               {/* Previous / Next Chapter Navigation */}
               {activeBook.chapters.length > 1 && (
-                <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-[var(--border-hairline)] pt-5">
                   <button
                     disabled={activeChapterIdx <= 0}
                     onClick={() => {
                       const prev = activeBook.chapters[activeChapterIdx - 1];
                       if (prev) selectChapter(prev.id);
                     }}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-left text-xs transition hover:border-[var(--border-strong)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed max-w-[46%]"
+                    className="inline-flex w-full items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-left text-xs transition hover:border-[var(--border-strong)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed min-w-0"
                   >
                     <ChevronLeft className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                         Previous Chapter
                       </div>
@@ -1294,9 +1313,9 @@ export default function App() {
                       const next = activeBook.chapters[activeChapterIdx + 1];
                       if (next) selectChapter(next.id);
                     }}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-right text-xs transition hover:border-[var(--border-strong)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed max-w-[46%]"
+                    className="inline-flex w-full items-center justify-end gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-right text-xs transition hover:border-[var(--border-strong)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed min-w-0"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                         Next Chapter
                       </div>
@@ -1362,7 +1381,7 @@ export default function App() {
 
       {/* Subtle Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-md)] animate-rise-in">
+        <div className="fixed bottom-4 left-4 right-4 sm:bottom-5 sm:left-auto sm:right-5 z-50 mx-auto max-w-sm rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-4 py-2 text-center text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-md)] animate-rise-in">
           {toast}
         </div>
       )}

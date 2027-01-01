@@ -42,12 +42,9 @@ import {
   type RankedYouTubeResult,
 } from '../utils/youtube';
 import {
-  fetchBookDetails,
   fetchSuggestedCovers,
   getGoogleImagesSearchUrl,
   parsePastedChapters,
-  searchOpenLibrary,
-  type BookSearchHit,
   type FetchedChapterDraft,
   type SuggestedCover,
 } from '../utils/openLibrary';
@@ -78,7 +75,7 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2.5 sm:p-4 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
       role="presentation"
     >
@@ -86,12 +83,12 @@ function ModalShell({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`flex max-h-[90vh] w-full ${maxWidth} flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] animate-rise-in`}
+        className={`flex max-h-[92dvh] w-full ${maxWidth} flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] animate-rise-in`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
-            <h2 className="font-serif-editorial text-2xl font-medium text-[var(--text-primary)]">
+            <h2 className="font-serif-editorial text-xl sm:text-2xl font-medium text-[var(--text-primary)]">
               {title}
             </h2>
             {subtitle && (
@@ -106,7 +103,7 @@ function ModalShell({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4 safe-pb-sm">{children}</div>
       </div>
     </div>
   );
@@ -175,12 +172,7 @@ interface BookModalProps {
   onClose: () => void;
 }
 
-export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProps) {
-  const [lookupQuery, setLookupQuery] = useState('');
-  const [lookupHits, setLookupHits] = useState<BookSearchHit[]>([]);
-  const [lookupBusy, setLookupBusy] = useState(false);
-  const [lookupError, setLookupError] = useState('');
-  const [fetchingDetails, setFetchingDetails] = useState(false);
+export function BookModal({ existing, onSave, onClose }: BookModalProps) {
   const [chaptersStatus, setChaptersStatus] = useState('');
 
   const [title, setTitle] = useState(existing?.title ?? '');
@@ -189,11 +181,11 @@ export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProp
   const [genre, setGenre] = useState(existing?.genre ?? '');
   const [coverUrl, setCoverUrl] = useState(existing?.coverUrl ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
-  const [workKey, setWorkKey] = useState(existing?.workKey ?? '');
+  const [workKey] = useState(existing?.workKey ?? '');
   const [fetchedChapters, setFetchedChapters] = useState<FetchedChapterDraft[]>([]);
   const [spineColor, setSpineColor] = useState(existing?.spineColor ?? BOOK_PALETTES[0].spine);
   const [accentColor, setAccentColor] = useState(existing?.accentColor ?? BOOK_PALETTES[0].accent);
-  const [initialChapterTitle, setInitialChapterTitle] = useState('Chapter One');
+  const [initialChapterTitle] = useState('Chapter One');
   const [pasteTocOpen, setPasteTocOpen] = useState(false);
   const [pasteTocText, setPasteTocText] = useState('');
   const [coverPickerOpen, setCoverPickerOpen] = useState(Boolean(existing));
@@ -253,93 +245,6 @@ export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProp
     reader.readAsDataURL(file);
   };
 
-  const handleLookup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!lookupQuery.trim()) return;
-    setLookupBusy(true);
-    setLookupError('');
-    try {
-      const hits = await searchOpenLibrary(lookupQuery);
-      setLookupHits(hits);
-      if (hits.length === 0) {
-        setLookupError('No books found. You can enter details manually below.');
-      }
-    } catch {
-      setLookupError('Could not reach book search services right now. Enter details manually.');
-    } finally {
-      setLookupBusy(false);
-    }
-  };
-
-  const applyHit = async (hit: BookSearchHit) => {
-    setTitle(hit.title);
-    setAuthor(hit.author);
-    if (hit.year) setYear(hit.year);
-    if (hit.subject) setGenre(hit.subject);
-    if (hit.coverUrl) setCoverUrl(hit.coverUrl);
-    if (hit.description) setDescription(hit.description);
-    setWorkKey(hit.workKey ?? '');
-    setLookupHits([]);
-
-    setFetchingDetails(true);
-    setChaptersStatus('Fetching book summary & chapter list...');
-    const details = await fetchBookDetails({
-      title: hit.title,
-      author: hit.author,
-      workKey: hit.workKey,
-      description: hit.description,
-    });
-    setFetchingDetails(false);
-
-    if (details.description) setDescription(details.description);
-    if (details.chapters.length > 0) {
-      setFetchedChapters(details.chapters);
-      setChaptersStatus(
-        `Fetched ${details.chapters.length} chapters (${
-          details.chaptersSource === 'openlibrary-toc'
-            ? 'Open Library Table of Contents'
-            : details.chaptersSource === 'wikibooks'
-              ? 'Wikibooks study guide'
-              : 'Wikipedia chapter index'
-        }).`
-      );
-    } else {
-      setFetchedChapters([]);
-      setChaptersStatus(
-        'Summary loaded. No structured chapter list was found in open catalogs — you can add chapters manually or edit anytime.'
-      );
-    }
-  };
-
-  const handleFetchExistingChapters = async () => {
-    if (!title.trim()) return;
-    setFetchingDetails(true);
-    setChaptersStatus('Looking up summary & chapters...');
-    const details = await fetchBookDetails({
-      title: title.trim(),
-      author: author.trim(),
-      workKey: workKey || undefined,
-      description: description || undefined,
-    });
-    setFetchingDetails(false);
-
-    if (details.description && !description) setDescription(details.description);
-    if (details.chapters.length > 0) {
-      setFetchedChapters(details.chapters);
-      setChaptersStatus(
-        `Found ${details.chapters.length} chapters from ${
-          details.chaptersSource === 'openlibrary-toc'
-            ? 'Open Library Table of Contents'
-            : details.chaptersSource === 'wikibooks'
-              ? 'Wikibooks'
-              : 'Wikipedia'
-        }. Saving will merge missing chapters.`
-      );
-    } else {
-      setChaptersStatus('No automatic chapter list was found for this title.');
-    }
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
@@ -370,92 +275,13 @@ export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProp
       onClose={onClose}
       maxWidth="max-w-2xl"
     >
-      {!existing && (
-        <form onSubmit={handleLookup} className="mb-4">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label className="block text-xs font-medium text-[var(--text-secondary)]">
-              Search any book (auto-fills cover, summary &amp; chapters)
-            </label>
-          </div>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input
-                type="text"
-                value={lookupQuery}
-                onChange={(e) => setLookupQuery(e.target.value)}
-                placeholder="e.g. Harry Potter, Percy Jackson, Mistborn, The Hobbit..."
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] py-2 pl-9 pr-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
-                autoFocus
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={lookupBusy}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] transition hover:bg-[var(--accent-hover)] disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              {lookupBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Search'}
-            </button>
-          </div>
-          {lookupError && <p className="mt-1.5 text-xs text-[var(--text-muted)]">{lookupError}</p>}
-          {lookupHits.length > 0 && (
-            <div className="mt-2.5 grid gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-2 max-h-60 overflow-y-auto">
-              {lookupHits.map((hit) => (
-                <div
-                  key={hit.key}
-                  className="flex items-center gap-3 rounded-lg p-2 transition hover:bg-[var(--bg-surface-hover)]"
-                >
-                  {hit.coverUrl ? (
-                    <img
-                      src={hit.coverUrl}
-                      alt={hit.title}
-                      className="h-12 w-8 rounded object-cover shrink-0"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-8 items-center justify-center rounded bg-[var(--bg-surface-elevated)] text-[var(--text-muted)] shrink-0">
-                      <BookOpen className="h-3.5 w-3.5" />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void applyHit(hit)}
-                    className="min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <div className="truncate text-sm font-medium text-[var(--text-primary)]">
-                      {hit.title}
-                    </div>
-                    <div className="truncate text-xs text-[var(--text-secondary)]">
-                      {hit.author} {hit.year ? `· ${hit.year}` : ''} ·{' '}
-                      <span className="text-[var(--text-muted)]">
-                        {hit.source === 'openlibrary' ? 'Open Library' : 'Google Books'}
-                      </span>
-                    </div>
-                  </button>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void applyHit(hit)}
-                      className="rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent)] cursor-pointer"
-                    >
-                      Select
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </form>
-      )}
+      {/* No Open Library search for other books — dedicated Harry Potter library */}
 
       {/* Chapter fetch status / preview */}
-      {(fetchingDetails || chaptersStatus || fetchedChapters.length > 0) && (
+      {(chaptersStatus || fetchedChapters.length > 0) && (
         <div className="mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3">
           <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-            {fetchingDetails ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)] shrink-0" />
-            ) : (
-              <BookOpen className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
-            )}
+            <BookOpen className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
             <span>{chaptersStatus}</span>
           </div>
           {fetchedChapters.length > 0 && (
@@ -665,7 +491,7 @@ export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProp
                     your own image.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1">
                     {suggestedCovers.map((c) => {
                       const active = coverUrl === c.url;
                       return (
@@ -696,18 +522,7 @@ export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProp
           </div>
 
           {!existing && fetchedChapters.length === 0 && (
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                First Chapter Title (if no chapter list fetched)
-              </label>
-              <input
-                type="text"
-                value={initialChapterTitle}
-                onChange={(e) => setInitialChapterTitle(e.target.value)}
-                placeholder="Chapter One"
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-              />
-            </div>
+            <div className="sm:col-span-2 hidden" />
           )}
 
           {/* Instant bulk paste chapters helper */}
@@ -747,27 +562,6 @@ export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProp
           </div>
         </div>
 
-        {existing && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] px-3.5 py-2.5">
-            <span className="text-xs text-[var(--text-secondary)]">
-              Want to pull missing chapters or synopsis from Open Library / Wikipedia?
-            </span>
-            <button
-              type="button"
-              onClick={() => void handleFetchExistingChapters()}
-              disabled={fetchingDetails}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] cursor-pointer disabled:opacity-50"
-            >
-              {fetchingDetails ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Search className="h-3 w-3" />
-              )}
-              Fetch Chapters
-            </button>
-          </div>
-        )}
-
         <div>
           <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
             Cloth Binding Color (fallback cover)
@@ -803,20 +597,7 @@ export function BookModal({ existing, onSave, onDelete, onClose }: BookModalProp
 
         {error && <p className="text-xs text-[var(--rose)]">{error}</p>}
 
-        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-4">
-          {existing && onDelete ? (
-            <button
-              type="button"
-              onClick={() => onDelete(existing.id)}
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium text-[var(--rose)] transition hover:bg-[var(--rose-soft)] cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete Book
-            </button>
-          ) : (
-            <span />
-          )}
-
+        <div className="flex items-center justify-end border-t border-[var(--border-hairline)] pt-4">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -1287,45 +1068,47 @@ export function TrackModal({
               {searchResults.map((res, idx) => (
                 <div
                   key={res.videoId}
-                  className={`flex items-center gap-3 rounded-xl border p-3 transition ${
+                  className={`flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 rounded-xl border p-3 transition ${
                     idx === 0
                       ? 'border-[var(--border-strong)] bg-[var(--accent-soft)]/50'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)]">
-                    <Disc3 className="h-4.5 w-4.5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="line-clamp-1 text-sm font-medium text-[var(--text-primary)]">
-                        {res.title}
-                      </span>
-                      {res.badge && (
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                            res.badge === 'Official OST'
-                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                              : 'bg-[var(--sage-soft)] text-[var(--sage)]'
-                          }`}
-                        >
-                          {res.badge}
-                        </span>
-                      )}
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent)]">
+                      <Disc3 className="h-4.5 w-4.5" />
                     </div>
-                    <div className="flex items-center gap-2 truncate text-xs text-[var(--text-secondary)]">
-                      <span className="truncate">{res.channelTitle}</span>
-                      {res.duration && (
-                        <span className="font-mono-tech text-[11px] text-[var(--text-muted)] shrink-0">
-                          · {res.duration}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span className="line-clamp-2 sm:line-clamp-1 text-sm font-medium text-[var(--text-primary)] leading-snug">
+                          {res.title}
                         </span>
-                      )}
+                        {res.badge && (
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                              res.badge === 'Official OST'
+                                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'bg-[var(--sage-soft)] text-[var(--sage)]'
+                            }`}
+                          >
+                            {res.badge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 truncate text-xs text-[var(--text-secondary)]">
+                        <span className="truncate">{res.channelTitle}</span>
+                        {res.duration && (
+                          <span className="font-mono-tech text-[11px] text-[var(--text-muted)] shrink-0">
+                            · {res.duration}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handlePickResult(res)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    className={`self-end sm:self-center inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                       idx === 0
                         ? 'bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]'
                         : 'border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
@@ -1572,7 +1355,7 @@ export function SettingsModal({
     >
       <div className="space-y-5">
         {/* Theme */}
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4">
           <div>
             <div className="text-sm font-medium text-[var(--text-primary)]">Reading Theme</div>
             <div className="text-xs text-[var(--text-secondary)]">
@@ -1641,7 +1424,7 @@ export function SettingsModal({
             ) so <strong>Recommendation</strong> uses Gemini to pick the closest Official OST for
             every chapter with a one-sentence reason.
           </p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-col sm:flex-row gap-2">
             <input
               type="password"
               value={geminiDraft}
@@ -1659,8 +1442,8 @@ export function SettingsModal({
           </div>
         </div>
 
-        {/* Keyboard Shortcuts */}
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4">
+        {/* Keyboard Shortcuts (desktop/hardware keyboards) */}
+        <div className="hidden sm:block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4">
           <div className="mb-2.5 text-sm font-medium text-[var(--text-primary)]">
             Keyboard Shortcuts
           </div>

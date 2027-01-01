@@ -172,6 +172,9 @@ export function YouTubePlayerDeck({
   const onEndedRef = useRef(onEnded);
   const onPlayingChangeRef = useRef(onPlayingChange);
   const volumeRef = useRef(volume);
+  const activeTrackRef = useRef<Track | null>(track);
+  const triedFallbackIdsRef = useRef<Set<string>>(new Set());
+  const userIntendedPlayRef = useRef(false);
 
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -179,6 +182,7 @@ export function YouTubePlayerDeck({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [errorCode, setErrorCode] = useState<number | null>(null);
+  const [fallbackNote, setFallbackNote] = useState<string>('');
   const [isSeeking, setIsSeeking] = useState(false);
 
   // Persistent, minimal "Paste URL / Add Playlist" bar state
@@ -224,10 +228,17 @@ export function YouTubePlayerDeck({
   }, [volume]);
 
   useEffect(() => {
+    activeTrackRef.current = track;
+  }, [track]);
+
+  useEffect(() => {
     setErrorCode(null);
+    setFallbackNote('');
     setUrlError('');
     setCurrentTime(track?.startSeconds ?? 0);
     setDuration(0);
+    triedFallbackIdsRef.current = new Set(track?.youtubeId ? [track.youtubeId] : []);
+    userIntendedPlayRef.current = false;
   }, [track?.id, track?.youtubeId, track?.startSeconds]);
 
   // Mount hidden audio-only YouTube IFrame Player API once a video ID exists
@@ -249,6 +260,11 @@ export function YouTubePlayerDeck({
       lastLoadedVideoRef.current = track.youtubeId;
       lastAutoPlaySignalRef.current = autoPlaySignal;
 
+      const isLocalOrHttps =
+        window.location.protocol === 'https:' ||
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1';
+
       playerRef.current = new window.YT.Player(mountEl, {
         width: '1',
         height: '1',
@@ -262,9 +278,8 @@ export function YouTubePlayerDeck({
           rel: 0,
           playsinline: 1,
           start: track.startSeconds ? Math.floor(track.startSeconds) : 0,
-          ...(window.location.protocol.startsWith('http')
-            ? { origin: window.location.origin }
-            : {}),
+          // Only send `origin` on HTTPS or localhost — plain HTTP LAN IPs (192.168.x.x) trigger YouTube error 150/101
+          ...(isLocalOrHttps ? { origin: window.location.origin } : {}),
         },
         events: {
           onReady: (e) => {
@@ -281,13 +296,48 @@ export function YouTubePlayerDeck({
             onPlayingChangeRef.current(playing);
             const dur = e.target.getDuration();
             if (dur > 0) setDuration(dur);
-            if (state === 1) setErrorCode(null);
+            if (state === 1) {
+              setErrorCode(null);
+              userIntendedPlayRef.current = true;
+            }
             if (state === 0) {
               onEndedRef.current();
             }
           },
           onError: (e) => {
-            setErrorCode(e.data);
+            const code = e.data;
+            const currTrack = activeTrackRef.current;
+
+            // Automatically try alternate verified uploads if the primary URL blocks embedding (101 / 150)
+            if ((code === 101 || code === 150) && currTrack?.alternateChannels?.length) {
+              const nextAlt = currTrack.alternateChannels.find(
+                (alt) => alt.videoId && !triedFallbackIdsRef.current.has(alt.videoId)
+              );
+              if (nextAlt && playerRef.current) {
+                triedFallbackIdsRef.current.add(nextAlt.videoId);
+                lastLoadedVideoRef.current = nextAlt.videoId;
+                setErrorCode(null);
+                setFallbackNote(`Playing alternate upload (${nextAlt.channelTitle})`);
+                try {
+                  if (userIntendedPlayRef.current) {
+                    playerRef.current.loadVideoById({
+                      videoId: nextAlt.videoId,
+                      startSeconds: currTrack.startSeconds ?? 0,
+                    });
+                  } else {
+                    playerRef.current.cueVideoById({
+                      videoId: nextAlt.videoId,
+                      startSeconds: currTrack.startSeconds ?? 0,
+                    });
+                  }
+                  return;
+                } catch {
+                  // fall through to show error state
+                }
+              }
+            }
+
+            setErrorCode(code);
             setIsPlaying(false);
             onPlayingChangeRef.current(false);
           },
@@ -398,8 +448,10 @@ export function YouTubePlayerDeck({
     if (!player || !readyRef.current || !track?.youtubeId) return;
     try {
       if (isPlaying) {
+        userIntendedPlayRef.current = false;
         player.pauseVideo();
       } else {
+        userIntendedPlayRef.current = true;
         player.playVideo();
       }
     } catch {
@@ -543,9 +595,9 @@ export function YouTubePlayerDeck({
 
       {/* Compact Music Player (designed to sit cleanly beside Soundtracks for This Chapter) */}
       <div className="p-4 sm:p-5">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4">
           {/* Music Album Art */}
-          <div className="relative h-[88px] w-[88px] shrink-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-gradient-to-br from-[#2a2118] via-[#1a1511] to-[#0e0b09] shadow-md flex items-center justify-center">
+          <div className="relative h-[72px] w-[72px] sm:h-[88px] sm:w-[88px] shrink-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-gradient-to-br from-[#2a2118] via-[#1a1511] to-[#0e0b09] shadow-md flex items-center justify-center">
             {albumArtUrl && !artImgError ? (
               <img
                 src={albumArtUrl}
@@ -634,13 +686,36 @@ export function YouTubePlayerDeck({
           </div>
         </div>
 
+        {/* Alternate upload fallback notice */}
+        {fallbackNote && errorCode === null && (
+          <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 px-3 py-1.5 text-[11px] text-[var(--accent)]">
+            {fallbackNote}
+          </div>
+        )}
+
         {/* Playback error alert */}
-        {hasVideo && errorCode !== null && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--rose)]/30 bg-[var(--rose-soft)] px-3 py-2 text-xs text-[var(--rose)]">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>
-              {ERROR_MESSAGES[errorCode] ?? 'Could not stream this URL.'} Paste another link below.
-            </span>
+        {hasVideo && track && errorCode !== null && (
+          <div className="mt-3 flex flex-col gap-2 rounded-xl border border-[var(--rose)]/30 bg-[var(--rose-soft)] px-3 py-2.5 text-xs text-[var(--rose)]">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                {ERROR_MESSAGES[errorCode] ?? 'Could not stream this URL.'}
+                {errorCode === 101 || errorCode === 150
+                  ? ' On mobile LAN HTTP URLs, YouTube blocks some official label embeds — try opening via HTTPS or pick an alternate upload in Recommendation.'
+                  : ' Paste another link below to replace it.'}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={getYouTubeWatchUrl(lastLoadedVideoRef.current || track.youtubeId, currentTime)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--rose)]/40 bg-black/20 px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
+              >
+                <ExternalLink className="h-3 w-3" />
+                Open Source
+              </a>
+            </div>
           </div>
         )}
 
@@ -682,8 +757,8 @@ export function YouTubePlayerDeck({
         </div>
 
         {/* Transport Controls */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1">
+        <div className="mt-2.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+          <div className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-1">
             <button
               onClick={onShuffleToggle}
               title="Shuffle chapter tracks"
@@ -741,11 +816,11 @@ export function YouTubePlayerDeck({
           </div>
 
           {/* Volume */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-center sm:justify-end gap-2">
             <button
               onClick={toggleMute}
               title="Mute / Unmute (M)"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               {isMuted || volume === 0 ? (
                 <VolumeX className="h-3.5 w-3.5" />
@@ -753,7 +828,7 @@ export function YouTubePlayerDeck({
                 <Volume2 className="h-3.5 w-3.5" />
               )}
             </button>
-            <div className="relative flex w-20 items-center">
+            <div className="relative flex flex-1 max-w-[180px] sm:flex-none sm:w-20 items-center">
               <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]">
                 <div
                   className="h-full rounded-full bg-[var(--accent)]"
@@ -788,10 +863,10 @@ export function YouTubePlayerDeck({
                   disabled={!hasVideo}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <span className="font-mono-tech text-[10px] text-[var(--accent)]">
+                  <span className="font-mono-tech text-[10px] text-[var(--accent)] shrink-0">
                     {formatSeconds(cue.seconds)}
                   </span>
-                  <span className="truncate max-w-[230px]">{cue.label}</span>
+                  <span className="truncate max-w-[200px] sm:max-w-[230px]">{cue.label}</span>
                 </button>
               ))}
             </div>

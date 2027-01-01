@@ -12,11 +12,23 @@ export interface TimestampCue {
   label: string;
 }
 
+export interface ChannelAlternate {
+  videoId: string;
+  url: string;
+  videoTitle: string;
+  channelTitle: string;
+  duration?: string;
+  tier: number;
+}
+
 export interface Track {
   id: string;
   title: string;
   artist: string;
   youtubeId: string;
+  channelName?: string;
+  channelTier?: number;
+  alternateChannels?: ChannelAlternate[];
   albumArtUrl?: string;
   fitNote: string;
   searchQuery?: string;

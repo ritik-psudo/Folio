@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Sparkles,
   Loader2,
@@ -12,8 +12,9 @@ import {
   Clock,
   MapPin,
   Gauge,
+  Radio,
 } from 'lucide-react';
-import type { Book, Chapter } from '../types';
+import type { Book, Chapter, ChannelAlternate } from '../types';
 import { CURATED_CHAPTER_SCORES } from '../data/curatedScores';
 import {
   buildChapterOstQuery,
@@ -43,6 +44,13 @@ const BEAT_STYLES: Record<string, string> = {
   Ending: 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]',
 };
 
+function getTierBadgeLabel(tier: number): string {
+  if (tier === 1) return 'Official Channel';
+  if (tier === 2) return 'Artist - Topic';
+  if (tier === 3) return 'WaterTower Music';
+  return 'Official Alternate';
+}
+
 export function SuggestedTracks({
   book,
   chapter,
@@ -64,6 +72,27 @@ export function SuggestedTracks({
   const [plan, setPlan] = useState<RecommendationPlanResponse | null>(
     () => planCache.get(cacheKey) ?? null
   );
+
+  // Collect alternate priority-channel uploads from this chapter's preloaded tracks (shown at VERY TOP!)
+  const priorityAlternates = useMemo(() => {
+    const out: Array<ChannelAlternate & { trackTitle: string; trackArtist: string }> = [];
+    const seen = new Set<string>();
+    for (const track of chapter.tracks) {
+      if (!track.alternateChannels) continue;
+      for (const alt of track.alternateChannels) {
+        if (!alt?.videoId || seen.has(alt.videoId)) continue;
+        seen.add(alt.videoId);
+        out.push({
+          ...alt,
+          trackTitle: track.title,
+          trackArtist: track.artist,
+        });
+      }
+    }
+    // Strict priority order: Tier 1 > Tier 2 > Tier 3 > Tier 4
+    out.sort((a, b) => a.tier - b.tier);
+    return out;
+  }, [chapter.tracks]);
 
   useEffect(() => {
     void checkServerGeminiConfigured().then((ok) => setServerHasGemini(ok));
@@ -129,7 +158,6 @@ export function SuggestedTracks({
       setLoading(true);
       setError('');
       try {
-        // 1. Live Gemini AI Music Supervisor (for ANY book & ANY chapter)
         if (useGemini) {
           const aiPlan = await fetchGeminiRecommendations({
             bookTitle: book.title,
@@ -148,7 +176,6 @@ export function SuggestedTracks({
           return;
         }
 
-        // 2. Curated music-supervisor beat breakdown + 8 tracks for flagship starter chapters
         const curatedPlan = await resolveCuratedPlan(chapter.id);
         if (curatedPlan && curatedPlan.recommendations.length > 0) {
           planCache.set(targetCacheKey, curatedPlan);
@@ -156,22 +183,28 @@ export function SuggestedTracks({
           return;
         }
 
-        // 3. Mood-aware local search fallback for custom books/chapters
         const moodHint = chapter.moods.slice(0, 2).join(' ');
-        const query = moodHint
-          ? `${book.title} ${moodHint} instrumental official soundtrack`
-          : buildChapterOstQuery(book.title, chapter.title);
+        const primaryTrack = chapter.tracks[0];
+        const query = primaryTrack
+          ? `${primaryTrack.title} ${primaryTrack.artist} ${book.title} official soundtrack`
+          : moodHint
+            ? `${book.title} ${moodHint} instrumental official soundtrack`
+            : buildChapterOstQuery(book.title, chapter.title);
         const raw = await searchMusicLocal(query, 12);
         const ranked = rankYouTubeResultsForChapter(raw, {
           bookTitle: book.title,
           chapterTitle: chapter.title,
-          query: `${book.title} ${chapter.title} ${moodHint}`,
+          query: primaryTrack
+            ? `${primaryTrack.title} ${primaryTrack.artist}`
+            : `${book.title} ${chapter.title} ${moodHint}`,
+          preferredArtist: primaryTrack?.artist,
         })
-          .slice(0, 8)
+          .filter((item) => !existingVideoIds.has(item.videoId))
+          .slice(0, 6)
           .map((item, idx) => ({
             ...item,
             order: idx + 1,
-            beat: idx < 3 ? 'Opening' : idx < 6 ? 'Turning Point' : 'Ending',
+            beat: idx < 2 ? 'Opening' : idx < 4 ? 'Turning Point' : 'Ending',
             source: 'local' as const,
           }));
 
@@ -182,9 +215,6 @@ export function SuggestedTracks({
         };
         planCache.set(targetCacheKey, localPlan);
         setPlan(localPlan);
-        if (ranked.length === 0) {
-          setError('No soundtrack matches found for this chapter.');
-        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not fetch recommendations.');
       } finally {
@@ -199,13 +229,14 @@ export function SuggestedTracks({
       chapter.title,
       chapter.summary,
       chapter.moods,
+      chapter.tracks,
+      existingVideoIds,
       geminiApiKey,
       serverHasGemini,
       resolveCuratedPlan,
     ]
   );
 
-  // Auto-load recommendations once per chapter
   useEffect(() => {
     setError('');
     if (planCache.has(cacheKey)) {
@@ -230,7 +261,8 @@ export function SuggestedTracks({
   };
 
   const beats = plan?.beats ?? [];
-  const results = plan?.recommendations ?? [];
+  const altVideoIds = new Set(priorityAlternates.map((a) => a.videoId));
+  const results = (plan?.recommendations ?? []).filter((r) => !altVideoIds.has(r.videoId));
 
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
@@ -252,7 +284,7 @@ export function SuggestedTracks({
             </span>
           ) : (
             <span className="hidden sm:inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-input)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-              Official OST First
+              Priority Channels First
             </span>
           )}
         </div>
@@ -290,7 +322,7 @@ export function SuggestedTracks({
         >
           <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
             <KeyRound className="h-3.5 w-3.5 text-[var(--accent)]" />
-            Connect Gemini AI to score any book chapter by emotional beats
+            Connect Gemini AI to score any Harry Potter chapter by emotional beats
           </div>
           <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
             Paste your free Gemini API key from Google AI Studio (or set{' '}
@@ -317,6 +349,94 @@ export function SuggestedTracks({
         </form>
       )}
 
+      {/* PRIORITY ALTERNATE CHANNELS — always pinned at the VERY TOP per user spec */}
+      {priorityAlternates.length > 0 && (
+        <div className="mt-4">
+          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--accent)]">
+            <Radio className="h-3 w-3" />
+            Alternate Priority Channels for This Chapter
+          </div>
+          <div className="space-y-1.5">
+            {priorityAlternates.map((alt) => {
+              const alreadyAdded = existingVideoIds.has(alt.videoId);
+              return (
+                <div
+                  key={alt.videoId}
+                  className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--accent-soft)]/45 px-3 py-2.5 transition hover:border-[var(--accent)]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--accent)] font-mono-tech text-[10px] font-semibold">
+                      T{alt.tier}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="line-clamp-2 sm:truncate font-serif-editorial text-[15px] font-medium text-[var(--text-primary)] leading-snug">
+                          {alt.videoTitle}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                            alt.tier <= 2
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : alt.tier === 3
+                                ? 'bg-[var(--sage-soft)] text-[var(--sage)]'
+                                : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {getTierBadgeLabel(alt.tier)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
+                        <span className="truncate max-w-full">{alt.channelTitle}</span>
+                        {alt.duration && (
+                          <span className="font-mono-tech text-[11px] text-[var(--text-muted)] shrink-0">
+                            · {alt.duration}
+                          </span>
+                        )}
+                        <span className="hidden sm:inline truncate text-[11px] text-[var(--text-muted)]">
+                          · alt for {alt.trackTitle}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() =>
+                      onAddSuggestion({
+                        videoId: alt.videoId,
+                        title: alt.videoTitle,
+                        channelTitle: alt.channelTitle,
+                        thumbnailUrl: `https://i.ytimg.com/vi/${alt.videoId}/hqdefault.jpg`,
+                        duration: alt.duration,
+                        matchScore: 100 - alt.tier * 5,
+                        isOfficialOst: alt.tier <= 3,
+                        badge: alt.tier <= 3 ? 'Official OST' : 'Closest Match',
+                        source: 'curated',
+                      })
+                    }
+                    className={`self-end sm:self-center inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      alreadyAdded
+                        ? 'border border-[var(--sage)]/40 bg-[var(--sage-soft)] text-[var(--sage)]'
+                        : 'bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] font-semibold'
+                    }`}
+                  >
+                    {alreadyAdded ? (
+                      <>
+                        <Play className="h-3 w-3 fill-current" />
+                        Play
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* 3-Beat Emotional Arc Breakdown */}
       {beats.length > 0 && (
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -325,9 +445,9 @@ export function SuggestedTracks({
               key={beat.stage}
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]/75 p-3"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <span
-                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                  className={`inline-flex shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                     BEAT_STYLES[beat.stage] ?? BEAT_STYLES.Ending
                   }`}
                 >
@@ -373,100 +493,85 @@ export function SuggestedTracks({
           </button>
         </div>
       ) : loading && results.length === 0 ? (
-        <div className="mt-3 flex items-center gap-2.5 rounded-xl bg-[var(--bg-input)] px-4 py-5 text-xs text-[var(--text-secondary)]">
+        <div className="mt-3 flex items-center gap-2.5 rounded-xl bg-[var(--bg-input)] px-4 py-4 text-xs text-[var(--text-secondary)]">
           <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
           {aiEnabled
             ? `Breaking "${chapter.title}" into emotional beats & scoring 8 tracks in reading order...`
-            : `Resolving curated soundtrack order for "${chapter.title}"...`}
+            : `Finding more matching cues for "${chapter.title}"...`}
         </div>
-      ) : results.length === 0 ? (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-input)] px-4 py-3 text-xs text-[var(--text-secondary)]">
-          <span>Click refresh to load recommendations for this chapter.</span>
-          <button
-            onClick={() => void fetchRecommendations(true)}
-            className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-medium text-[var(--accent)] cursor-pointer"
-          >
-            Find Matches
-          </button>
-        </div>
-      ) : (
+      ) : results.length > 0 ? (
         <div className="mt-4 space-y-2">
           {results.map((item, idx) => {
             const alreadyAdded = existingVideoIds.has(item.videoId);
-            const isTop = idx === 0;
             const orderNum = item.order ?? idx + 1;
             return (
               <div
                 key={`${item.videoId}-${orderNum}`}
-                className={`flex items-start gap-3 rounded-xl border p-3 transition ${
-                  isTop
-                    ? 'border-[var(--border-strong)] bg-[var(--accent-soft)]/50'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)]/65 hover:border-[var(--border-strong)]'
-                }`}
+                className="flex flex-col sm:flex-row sm:items-start gap-2.5 sm:gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)]/65 p-3 transition hover:border-[var(--border-strong)]"
               >
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono-tech text-xs font-medium text-[var(--accent)]">
-                  {String(orderNum).padStart(2, '0')}
-                </div>
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono-tech text-xs font-medium text-[var(--accent)]">
+                    {String(orderNum).padStart(2, '0')}
+                  </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate font-serif-editorial text-[16px] font-medium text-[var(--text-primary)]">
-                      {item.title}
-                    </span>
-                    {item.beat && (
-                      <span
-                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                          BEAT_STYLES[item.beat] ?? BEAT_STYLES.Ending
-                        }`}
-                      >
-                        {item.beat}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="line-clamp-2 sm:truncate font-serif-editorial text-[16px] font-medium text-[var(--text-primary)] leading-snug">
+                        {item.title}
                       </span>
-                    )}
-                    {item.badge && (
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                          item.badge === 'Official OST'
-                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'bg-[var(--sage-soft)] text-[var(--sage)]'
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                    {item.instrumental && (
-                      <span className="shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/60 px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
-                        Instrumental
-                      </span>
+                      {item.beat && (
+                        <span
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            BEAT_STYLES[item.beat] ?? BEAT_STYLES.Ending
+                          }`}
+                        >
+                          {item.beat}
+                        </span>
+                      )}
+                      {item.badge && (
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                            item.badge === 'Official OST'
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : 'bg-[var(--sage-soft)] text-[var(--sage)]'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                      {item.instrumental && (
+                        <span className="shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/60 px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
+                          Instrumental
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
+                      <span className="truncate max-w-full">{item.channelTitle}</span>
+                      {item.album && (
+                        <span className="truncate max-w-full text-[11px] text-[var(--text-muted)]">
+                          · {item.album}
+                        </span>
+                      )}
+                      {item.duration && (
+                        <span className="font-mono-tech text-[11px] text-[var(--text-muted)] shrink-0">
+                          · {item.duration}
+                        </span>
+                      )}
+                    </div>
+                    {item.reason && (
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {item.reason}
+                      </p>
                     )}
                   </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
-                    <span className="truncate">{item.channelTitle}</span>
-                    {item.album && (
-                      <span className="truncate text-[11px] text-[var(--text-muted)]">
-                        · {item.album}
-                      </span>
-                    )}
-                    {item.duration && (
-                      <span className="font-mono-tech text-[11px] text-[var(--text-muted)] shrink-0">
-                        · {item.duration}
-                      </span>
-                    )}
-                  </div>
-                  {item.reason && (
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      {item.reason}
-                    </p>
-                  )}
                 </div>
 
                 <button
                   onClick={() => onAddSuggestion(item)}
-                  className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  className={`self-end sm:self-start mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                     alreadyAdded
                       ? 'border border-[var(--sage)]/40 bg-[var(--sage-soft)] text-[var(--sage)]'
-                      : isTop
-                        ? 'bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] font-semibold'
-                        : 'border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                      : 'border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                   }`}
                 >
                   {alreadyAdded ? (
@@ -485,7 +590,7 @@ export function SuggestedTracks({
             );
           })}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

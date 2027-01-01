@@ -29,7 +29,7 @@ export interface ChapterScorePlan {
  * Used out of the box (no API key needed) and as a benchmark for Gemini AI scoring.
  */
 export const CURATED_CHAPTER_SCORES: Record<string, ChapterScorePlan> = {
-  'hp1-ch1': {
+  'hp-1-ch1': {
     beats: [
       {
         stage: 'Opening',

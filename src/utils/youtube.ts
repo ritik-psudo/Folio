@@ -171,7 +171,7 @@ export function extractYouTubePlaylistId(input: string): string | null {
 }
 
 /**
- * Fetches tracks from a YouTube playlist using Folio's zero-API-key local route.
+ * Fetches tracks from a YouTube playlist using Lumos Audio's zero-API-key local route.
  */
 export async function importYouTubePlaylist(listId: string): Promise<ImportedPlaylistResponse> {
   const params = new URLSearchParams({ listId });
@@ -245,7 +245,7 @@ export async function fetchGeminiRecommendations(payload: {
 }
 
 /**
- * Searches music via Folio's zero-API-key local endpoint (/api/music-search powered by yt-search).
+ * Searches music via Lumos Audio's zero-API-key local endpoint (/api/music-search powered by yt-search).
  * Works automatically whenever running `npm run dev` or `npm run preview`.
  */
 export async function searchMusicLocal(
